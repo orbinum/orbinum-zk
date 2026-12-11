@@ -80,10 +80,11 @@ Things to know:
   version instead.
 - **Before the first release.** As long as the version has no release and no CHANGELOG
   section, every push to `main` turns the release workflow red, as a reminder.
-- **npm.** Publishing needs the `NPM_TOKEN` repository secret: a granular access token
-  with read and write on `@orbinum/prover`. It expires: renew it before it does. A
-  version already on npm is skipped, and npm never takes the same version twice, so a
-  release with a bad package is fixed with a new version.
+- **npm.** Publishing uses trusted publishing: on npmjs.com, `@orbinum/prover` trusts
+  the workflow `release.yml` of `orbinum/orbinum-zk`, so no token is stored and the
+  provenance is signed by the run. An `NPM_TOKEN` secret, if set, is used instead; npm
+  refuses a token that cannot bypass 2FA (`EOTP`). npm never takes the same version
+  twice, so a release with a bad package is fixed with a new version.
 
 ## Repository protection (`.github/rulesets/`)
 
