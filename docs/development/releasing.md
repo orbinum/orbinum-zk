@@ -27,7 +27,7 @@ CI runs on every pull request to `main` and every push to `main`:
 | Clippy | every target and feature, warnings as errors |
 | Test | every test in release, including the architecture tests and the vectors, then the pinned proofs |
 | no_std (runtime) | the crates the runtime builds, for `wasm32v1-none` |
-| npm package | builds `@orbinum/prover`, packs it and uploads the tarball, the wasm and their checksums |
+| Build package | builds `@orbinum/prover`, packs it and uploads the tarball, the wasm and their checksums. It publishes nothing. |
 | Dependencies | `cargo deny check`: advisories, licences, bans and sources, as [`deny.toml`](../../deny.toml) sets them |
 | **All Checks Passed** | the result of every job above; the one status `main` requires |
 
@@ -44,21 +44,38 @@ A release is a version bump that passed CI:
 2. Rename `## [Unreleased]` in the CHANGELOG to `## [X.Y.Z] - YYYY-MM-DD`.
 3. Merge the pull request into `main`.
 
-When CI passes on that push, the release workflow:
-1. Reads the version and stops if a GitHub release `vX.Y.Z` already exists. That is why a
-   commit that does not bump the version releases nothing.
-2. Requires the CHANGELOG section of that version.
-3. Takes the package from the CI run that tested this commit. It does not rebuild it.
-4. Verifies the checksums and attests the build provenance of the assets.
-5. Publishes that tarball to npm as `@orbinum/prover`, with provenance.
-6. Creates the annotated tag `vX.Y.Z` on the tested commit and the GitHub release:
-   - the CHANGELOG section;
-   - how to pin the crates and the p3-air patch;
-   - the npm tarball, the wasm and their checksums.
+A push to `main` goes through two workflows, each stage only after the one before it
+passed:
+
+```
+CI:       Format · Version · Clippy · Test · no_std · Build package · Dependencies
+            └─ All Checks Passed
+Release:  1. Verify version ─▶ 2. GitHub release ─▶ 3. npm publish
+```
+
+If any CI job fails, the release does not start. The release stages:
+1. **Verify version.**
+   - Reads the version. If it already has a GitHub release and is already on npm, the
+     release ends here, green. That is why a commit that does not bump the version
+     releases nothing.
+   - Otherwise it requires the CHANGELOG section of that version and a CI run that
+     passed on this commit.
+2. **GitHub release.**
+   - Takes the package from that CI run; it does not rebuild it.
+   - Verifies the checksums and attests the build provenance of the assets.
+   - Creates the annotated tag `vX.Y.Z` on the tested commit and the GitHub release,
+     with the CHANGELOG section, how to pin the crates and the p3-air patch, the npm
+     tarball, the wasm and their checksums.
+3. **npm publish.**
+   - Downloads the tarball from the GitHub release and checks its checksum.
+   - Publishes it as `@orbinum/prover`, with provenance.
+   - It runs only after the GitHub release exists, so npm never gets a version that is
+     not on GitHub.
 
 Things to know:
 - **Retries.** A failed release can be finished with "Run workflow" on `main`, once CI
-  has passed on that commit. Steps that already succeeded are skipped.
+  has passed on that commit. Stages already done are skipped: if only npm failed, the
+  retry publishes to npm alone.
 - **Tags never move.** If `vX.Y.Z` exists on another commit, the release fails: bump the
   version instead.
 - **Before the first release.** As long as the version has no release and no CHANGELOG

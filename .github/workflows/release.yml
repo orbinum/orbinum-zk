@@ -1,17 +1,18 @@
 name: Release
 
-# A release is a version bump that has passed CI. It starts when CI passes on a push to
-# main, on the commit CI tested; or by hand on main, to finish a release that failed,
-# only if CI passed on that commit. A commit whose version already has a GitHub release
-# stays green and does nothing.
+# The second half of a push to main. CI checks the commit (format, version, Clippy, tests,
+# no_std, the package, dependencies); only if all of it passes does this workflow run, in
+# three stages, each only after the one before it passed:
 #
-# What it publishes:
-# - the tag `vX.Y.Z`: what the node and the other Rust consumers pin, for the crates and
-#   for the p3-air patch;
-# - a GitHub release with the `@orbinum/prover` tarball CI built and tested, its wasm,
-#   their checksums and build-provenance attestations;
-# - that same tarball on npm as `@orbinum/prover`, with provenance. Needs the
-#   `NPM_TOKEN` secret: a granular token that can publish the package.
+#   1. Verify       the version is new, has a CHANGELOG section, and CI passed on it.
+#   2. GitHub       the tag `vX.Y.Z` and the GitHub release: the tarball and wasm CI
+#                   built and tested, their checksums and build-provenance attestations.
+#                   The tag is what the node and the other Rust consumers pin.
+#   3. npm          that same tarball, taken from the GitHub release, published as
+#                   `@orbinum/prover` with provenance. Needs the `NPM_TOKEN` secret.
+#
+# A commit whose version is already on GitHub and on npm does nothing and stays green.
+# "Run workflow" on main finishes a release that failed: stages already done are skipped.
 on:
     workflow_run:
         workflows: [CI]
@@ -32,6 +33,7 @@ concurrency:
 # The commit to release: the one CI tested, not main's tip.
 env:
     SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    PACKAGE: "@orbinum/prover"
 
 jobs:
     verify:
@@ -50,8 +52,9 @@ jobs:
         outputs:
             version: ${{ steps.version.outputs.version }}
             tag: ${{ steps.version.outputs.tag }}
-            should_release: ${{ steps.check.outputs.released == 'false' }}
             tag_exists: ${{ steps.check.outputs.tag_exists }}
+            github_released: ${{ steps.check.outputs.github_released }}
+            npm_published: ${{ steps.check.outputs.npm_published }}
             ci_run: ${{ steps.ci.outputs.run }}
 
         steps:
@@ -70,14 +73,15 @@ jobs:
                   echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
                   echo "📦 Version: $VERSION"
 
-            # `released` decides whether this workflow does anything: the GitHub release is
-            # the record of what shipped. `tag_exists` only decides whether tagging runs,
-            # so a retry after a failure past the tag gets to what is left.
+            # Which stages are left. The GitHub release is the record of what shipped; npm
+            # follows it. `tag_exists` only decides whether tagging runs, so a retry after a
+            # failure past the tag gets to what is left.
             - name: Check release state
               id: check
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
+                  VERSION="${{ steps.version.outputs.version }}"
                   TAG="${{ steps.version.outputs.tag }}"
                   if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
                     echo "ℹ️  Tag $TAG already exists — tagging will be skipped."
@@ -86,16 +90,21 @@ jobs:
                     echo "tag_exists=false" >> "$GITHUB_OUTPUT"
                   fi
                   if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                    echo "ℹ️  Release $TAG already exists — nothing to release."
-                    echo "released=true" >> "$GITHUB_OUTPUT"
+                    echo "ℹ️  GitHub release $TAG already exists."
+                    echo "github_released=true" >> "$GITHUB_OUTPUT"
                   else
-                    echo "✅ $TAG is not released yet."
-                    echo "released=false" >> "$GITHUB_OUTPUT"
+                    echo "github_released=false" >> "$GITHUB_OUTPUT"
+                  fi
+                  if [ "$(npm view "$PACKAGE@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+                    echo "ℹ️  $PACKAGE@$VERSION is already on npm."
+                    echo "npm_published=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "npm_published=false" >> "$GITHUB_OUTPUT"
                   fi
 
             # A tag that exists must be this commit's: a tag is never moved.
             - name: Require an existing tag to point at this commit
-              if: steps.check.outputs.tag_exists == 'true' && steps.check.outputs.released == 'false'
+              if: steps.check.outputs.tag_exists == 'true' && steps.check.outputs.github_released == 'false'
               run: |
                   TAGGED=$(git rev-list -n 1 "${{ steps.version.outputs.tag }}")
                   if [ "$TAGGED" != "$SHA" ]; then
@@ -104,7 +113,7 @@ jobs:
                   fi
 
             - name: Require CI to have passed on this commit
-              if: github.event_name == 'workflow_dispatch' && steps.check.outputs.released == 'false'
+              if: github.event_name == 'workflow_dispatch' && steps.check.outputs.github_released == 'false'
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -118,7 +127,7 @@ jobs:
             # The CI run that tested this commit: its package is the one released.
             - name: Find the CI run of this commit
               id: ci
-              if: steps.check.outputs.released == 'false'
+              if: steps.check.outputs.github_released == 'false'
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -135,13 +144,13 @@ jobs:
 
             # The CHANGELOG section is the release notes: a release without one is a mistake.
             - name: Require a CHANGELOG entry for this version
-              if: steps.check.outputs.released == 'false'
+              if: steps.check.outputs.github_released == 'false'
               run: bash scripts/check-version.sh --release
 
-    publish:
-        name: Tag and release
+    github:
+        name: GitHub release
         needs: verify
-        if: needs.verify.outputs.should_release == 'true'
+        if: needs.verify.outputs.github_released == 'false'
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -197,7 +206,7 @@ jobs:
                     echo ""
                     echo "## Use"
                     echo ""
-                    echo "JavaScript: \`npm install @orbinum/prover@$VERSION\`"
+                    echo "JavaScript: \`npm install $PACKAGE@$VERSION\`"
                     echo ""
                     echo "Rust (the node pins the crates and the p3-air patch at the same tag):"
                     echo ""
@@ -210,7 +219,7 @@ jobs:
                     echo ""
                     echo "## Assets"
                     echo ""
-                    echo "- \`orbinum-prover-$VERSION.tgz\`: the \`@orbinum/prover\` npm package, also on npm"
+                    echo "- \`orbinum-prover-$VERSION.tgz\`: the \`$PACKAGE\` npm package, the one on npm"
                     echo "- \`orbinum_prover_bg.wasm\`: its WebAssembly module"
                     echo "- \`checksums-$TAG.txt\`: SHA-256 checksums"
                   } > release_notes.md
@@ -231,26 +240,6 @@ jobs:
                   git tag -a "$TAG" -m "Release $TAG" "$SHA"
                   git push origin "$TAG"
 
-            # Before the GitHub release, which marks the release as done: a failure here
-            # leaves no release, so a retry gets back to this step. A version already on
-            # npm is not published again: npm never accepts a version twice.
-            - name: Publish to npm
-              env:
-                  NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-              run: |
-                  VERSION="${{ needs.verify.outputs.version }}"
-                  if [ -z "$NPM_TOKEN" ]; then
-                    echo "::error::The NPM_TOKEN secret is not set."
-                    exit 1
-                  fi
-                  if npm view "@orbinum/prover@$VERSION" version >/dev/null 2>&1; then
-                    echo "ℹ️  @orbinum/prover@$VERSION is already on npm — skipping."
-                    exit 0
-                  fi
-                  echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$RUNNER_TEMP/.npmrc"
-                  NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"                     npm publish "release/orbinum-prover-$VERSION.tgz" --access public --provenance
-                  rm -f "$RUNNER_TEMP/.npmrc"
-
             - name: Create the GitHub release
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -261,3 +250,48 @@ jobs:
                     --verify-tag \
                     --title "Release $TAG" \
                     --notes-file release_notes.md
+
+    npm:
+        name: npm publish
+        needs: [verify, github]
+        # After the GitHub release passed, or on a retry where it already existed. Never
+        # when it failed: npm only ever gets a version that is released on GitHub.
+        if: >-
+            always() &&
+            needs.verify.result == 'success' &&
+            (needs.github.result == 'success' || needs.github.result == 'skipped') &&
+            needs.verify.outputs.npm_published == 'false'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write
+
+        steps:
+            # The tarball attached to the GitHub release, checked against its checksums:
+            # npm gets the same bytes as GitHub.
+            - name: Download the released package
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  TAG="${{ needs.verify.outputs.tag }}"
+                  gh release download "$TAG" -R "$GITHUB_REPOSITORY" --dir release \
+                    --pattern '*.tgz' --pattern '*.wasm' --pattern "checksums-$TAG.txt"
+                  cd release
+                  ls -lh
+                  sha256sum -c "checksums-$TAG.txt"
+
+            # npm never takes the same version twice: a bad package is fixed with a new version.
+            - name: Publish to npm
+              env:
+                  NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+              run: |
+                  VERSION="${{ needs.verify.outputs.version }}"
+                  if [ -z "$NPM_TOKEN" ]; then
+                    echo "::error::The NPM_TOKEN secret is not set."
+                    exit 1
+                  fi
+                  echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$RUNNER_TEMP/.npmrc"
+                  NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" \
+                    npm publish "release/orbinum-prover-$VERSION.tgz" --access public --provenance
+                  rm -f "$RUNNER_TEMP/.npmrc"
+                  echo "✅ Published $PACKAGE@$VERSION"
