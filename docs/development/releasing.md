@@ -1,0 +1,85 @@
+# CI, releases and repository protection
+
+## Versioning
+
+One version covers the whole repository. It is declared in `[workspace.package]` of
+`Cargo.toml`; every crate inherits it, and `crates/wasm/npm/package.json` must carry the
+same one (`scripts/check-version.sh` checks this, and so do CI and `scripts/check.sh`).
+
+Semantic versioning, read for a STARK:
+- Until 1.0, a minor version may break.
+- Any change to an AIR, `PARAMS`, a primitive, a key derivation or a memo format changes
+  what the node accepts or what a wallet can open. Such a change is **breaking** and is
+  marked so in the CHANGELOG.
+- Consumers pin the exact version (see [consumers](../integration/consumers.md)).
+
+[`CHANGELOG.md`](../../CHANGELOG.md) follows Keep a Changelog. Work lands under
+`## [Unreleased]`, and the section of a version becomes its release notes.
+
+## CI (`.github/workflows/ci.yml`)
+
+CI runs on every pull request to `main` and every push to `main`:
+
+| Job | Checks |
+|---|---|
+| Format | `cargo fmt --check` |
+| Version | Cargo and npm declare one version |
+| Clippy | every target and feature, warnings as errors |
+| Test | every test in release, including the architecture tests and the vectors, then the pinned proofs |
+| no_std (runtime) | the crates the runtime builds, for `wasm32v1-none` |
+| npm package | builds `@orbinum/prover`, packs it and uploads the tarball, the wasm and their checksums |
+| Dependencies | `cargo deny check`: advisories, licences, bans and sources, as [`deny.toml`](../../deny.toml) sets them |
+| **All Checks Passed** | the result of every job above; the one status `main` requires |
+
+- The toolchain is the one `rust-toolchain.toml` pins, installed by `rustup`.
+- Every third-party action is pinned to a commit SHA, with its version in a comment.
+- Dependabot proposes updates to the actions and to the crates. It skips `p3-*` and
+  `wasm-bindgen`, which are pinned on purpose.
+
+## Releasing (`.github/workflows/release.yml`)
+
+A release is a version bump that passed CI:
+
+1. On a branch, bump `version` in `Cargo.toml` and in `crates/wasm/npm/package.json`.
+2. Rename `## [Unreleased]` in the CHANGELOG to `## [X.Y.Z] - YYYY-MM-DD`.
+3. Merge the pull request into `main`.
+
+When CI passes on that push, the release workflow:
+1. Reads the version and stops if a GitHub release `vX.Y.Z` already exists. That is why a
+   commit that does not bump the version releases nothing.
+2. Requires the CHANGELOG section of that version.
+3. Takes the package from the CI run that tested this commit. It does not rebuild it.
+4. Verifies the checksums and attests the build provenance of the assets.
+5. Publishes that tarball to npm as `@orbinum/prover`, with provenance.
+6. Creates the annotated tag `vX.Y.Z` on the tested commit and the GitHub release:
+   - the CHANGELOG section;
+   - how to pin the crates and the p3-air patch;
+   - the npm tarball, the wasm and their checksums.
+
+Things to know:
+- **Retries.** A failed release can be finished with "Run workflow" on `main`, once CI
+  has passed on that commit. Steps that already succeeded are skipped.
+- **Tags never move.** If `vX.Y.Z` exists on another commit, the release fails: bump the
+  version instead.
+- **Before the first release.** As long as the version has no release and no CHANGELOG
+  section, every push to `main` turns the release workflow red, as a reminder.
+- **npm.** Publishing needs the `NPM_TOKEN` repository secret: a granular access token
+  with read and write on `@orbinum/prover`. It expires: renew it before it does. A
+  version already on npm is skipped, and npm never takes the same version twice, so a
+  release with a bad package is fixed with a new version.
+
+## Repository protection (`.github/rulesets/`)
+
+The rulesets live on GitHub. These JSON files are their source, and
+`scripts/apply-rulesets.sh [owner/repo]` creates or updates them through the API. That
+needs `gh` signed in as a repository admin.
+
+| Ruleset | Applies to | Rules |
+|---|---|---|
+| `main` | the default branch | pull request required; `All Checks Passed` required and the branch up to date; review threads resolved; linear history (squash or rebase); no force push; no deletion; no bypass |
+| `release-tags` | `refs/tags/v*` | nobody creates, moves or deletes a release tag except the release workflow (the GitHub Actions app, id 15368) |
+
+- The `main` ruleset requires 0 approvals, so a single maintainer can merge their own pull
+  request once CI passes. Raise `required_approving_review_count` when the team grows.
+- The rulesets only enforce anything once they are applied. After a change in the web UI,
+  read them back with `gh api repos/<owner/repo>/rulesets` and update the JSON to match.

@@ -1,0 +1,22 @@
+[package]
+name = "orbinum-keys"
+description = "Orbinum post-quantum keys: X-Wing (draft-connolly-cfrg-xwing-kem-11), key derivation from the wallet root, and orbpq1 addresses."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ml-kem = { version = "0.3.4", default-features = false, features = ["zeroize"] }
+x25519-dalek = { version = "2", default-features = false, features = ["static_secrets", "zeroize"] }
+sha3 = { version = "0.10", default-features = false }
+zeroize = { version = "1", default-features = false }
+orbinum-zk-primitives = { path = "../primitives" }
+p3-field.workspace = true
+bech32 = { version = "0.11", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+hex = "0.4"
+bech32 = "0.11"
+serde_json.workspace = true

@@ -1,0 +1,263 @@
+name: Release
+
+# A release is a version bump that has passed CI. It starts when CI passes on a push to
+# main, on the commit CI tested; or by hand on main, to finish a release that failed,
+# only if CI passed on that commit. A commit whose version already has a GitHub release
+# stays green and does nothing.
+#
+# What it publishes:
+# - the tag `vX.Y.Z`: what the node and the other Rust consumers pin, for the crates and
+#   for the p3-air patch;
+# - a GitHub release with the `@orbinum/prover` tarball CI built and tested, its wasm,
+#   their checksums and build-provenance attestations;
+# - that same tarball on npm as `@orbinum/prover`, with provenance. Needs the
+#   `NPM_TOKEN` secret: a granular token that can publish the package.
+on:
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Never cancel a release in flight: a run killed between the tag and the GitHub release
+# leaves a tag with no release. A re-run finishes it, but a half-finished release is
+# still worth not creating on purpose.
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+# The commit to release: the one CI tested, not main's tip.
+env:
+    SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+    verify:
+        name: Verify version
+        # Only after CI passed on a push to main; a manual run releases main, never
+        # another branch.
+        if: >-
+            github.ref == 'refs/heads/main' &&
+            (github.event_name == 'workflow_dispatch' ||
+             (github.event.workflow_run.conclusion == 'success' &&
+              github.event.workflow_run.event == 'push'))
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            actions: read
+        outputs:
+            version: ${{ steps.version.outputs.version }}
+            tag: ${{ steps.version.outputs.tag }}
+            should_release: ${{ steps.check.outputs.released == 'false' }}
+            tag_exists: ${{ steps.check.outputs.tag_exists }}
+            ci_run: ${{ steps.ci.outputs.run }}
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ env.SHA }}
+                  fetch-depth: 0
+                  # `fetch-depth: 0` fetches history, not tags.
+                  fetch-tags: true
+
+            - name: Read the version
+              id: version
+              run: |
+                  VERSION=$(bash scripts/check-version.sh)
+                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+                  echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+                  echo "📦 Version: $VERSION"
+
+            # `released` decides whether this workflow does anything: the GitHub release is
+            # the record of what shipped. `tag_exists` only decides whether tagging runs,
+            # so a retry after a failure past the tag gets to what is left.
+            - name: Check release state
+              id: check
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  TAG="${{ steps.version.outputs.tag }}"
+                  if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
+                    echo "ℹ️  Tag $TAG already exists — tagging will be skipped."
+                    echo "tag_exists=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "tag_exists=false" >> "$GITHUB_OUTPUT"
+                  fi
+                  if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                    echo "ℹ️  Release $TAG already exists — nothing to release."
+                    echo "released=true" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "✅ $TAG is not released yet."
+                    echo "released=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            # A tag that exists must be this commit's: a tag is never moved.
+            - name: Require an existing tag to point at this commit
+              if: steps.check.outputs.tag_exists == 'true' && steps.check.outputs.released == 'false'
+              run: |
+                  TAGGED=$(git rev-list -n 1 "${{ steps.version.outputs.tag }}")
+                  if [ "$TAGGED" != "$SHA" ]; then
+                    echo "::error::${{ steps.version.outputs.tag }} points at $TAGGED, not $SHA. Bump the version instead of moving the tag."
+                    exit 1
+                  fi
+
+            - name: Require CI to have passed on this commit
+              if: github.event_name == 'workflow_dispatch' && steps.check.outputs.released == 'false'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  PASSED=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --branch main \
+                    --event push --status success --json databaseId --jq 'length')
+                  if [ "$PASSED" -eq 0 ]; then
+                    echo "::error::CI has not passed on $SHA. Re-run it: the release follows when it passes."
+                    exit 1
+                  fi
+
+            # The CI run that tested this commit: its package is the one released.
+            - name: Find the CI run of this commit
+              id: ci
+              if: steps.check.outputs.released == 'false'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  RUN="${{ github.event.workflow_run.id }}"
+                  if [ -z "$RUN" ]; then
+                    RUN=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --branch main \
+                      --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+                  fi
+                  if [ -z "$RUN" ] || [ "$RUN" = "null" ]; then
+                    echo "::error::No passed CI run of $SHA to take the package from."
+                    exit 1
+                  fi
+                  echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
+            # The CHANGELOG section is the release notes: a release without one is a mistake.
+            - name: Require a CHANGELOG entry for this version
+              if: steps.check.outputs.released == 'false'
+              run: bash scripts/check-version.sh --release
+
+    publish:
+        name: Tag and release
+        needs: verify
+        if: needs.verify.outputs.should_release == 'true'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            actions: read
+            id-token: write
+            attestations: write
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ env.SHA }}
+                  fetch-depth: 0
+                  fetch-tags: true
+
+            # Not rebuilt: the package released is byte for byte the one CI built.
+            - name: Download the package CI built
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+              with:
+                  name: orbinum-prover
+                  path: release
+                  run-id: ${{ needs.verify.outputs.ci_run }}
+                  github-token: ${{ github.token }}
+
+            - name: Check the downloaded assets
+              run: |
+                  cd release
+                  ls -lh
+                  sha256sum -c "checksums-${{ needs.verify.outputs.tag }}.txt"
+
+            # `gh attestation verify <file> -R orbinum/orbinum-zk` shows where an asset was built.
+            - name: Attest the release assets
+              uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+              with:
+                  subject-path: |
+                      release/*.tgz
+                      release/*.wasm
+
+            - name: Write the release notes
+              run: |
+                  VERSION="${{ needs.verify.outputs.version }}"
+                  TAG="${{ needs.verify.outputs.tag }}"
+                  # The section of this version, by exact heading.
+                  awk -v head="## [$VERSION]" '
+                    index($0, head) == 1   { flag = 1; next }
+                    flag && /^## \[/       { exit }
+                    flag && /^\[[^]]+\]:/  { exit }
+                    flag
+                  ' CHANGELOG.md > notes_body.md
+                  {
+                    echo "## $TAG"
+                    echo ""
+                    cat notes_body.md
+                    echo ""
+                    echo "## Use"
+                    echo ""
+                    echo "JavaScript: \`npm install @orbinum/prover@$VERSION\`"
+                    echo ""
+                    echo "Rust (the node pins the crates and the p3-air patch at the same tag):"
+                    echo ""
+                    echo '```toml'
+                    echo "orbinum-zk-air = { git = \"https://github.com/${GITHUB_REPOSITORY}\", tag = \"$TAG\", default-features = false }"
+                    echo ""
+                    echo "[patch.crates-io]"
+                    echo "p3-air = { git = \"https://github.com/${GITHUB_REPOSITORY}\", tag = \"$TAG\" }"
+                    echo '```'
+                    echo ""
+                    echo "## Assets"
+                    echo ""
+                    echo "- \`orbinum-prover-$VERSION.tgz\`: the \`@orbinum/prover\` npm package, also on npm"
+                    echo "- \`orbinum_prover_bg.wasm\`: its WebAssembly module"
+                    echo "- \`checksums-$TAG.txt\`: SHA-256 checksums"
+                  } > release_notes.md
+                  cat release_notes.md
+
+            # Tags the commit only if the tag is not already on the remote, so a retry
+            # gets past this step.
+            - name: Create and push the tag
+              if: needs.verify.outputs.tag_exists == 'false'
+              run: |
+                  TAG="${{ needs.verify.outputs.tag }}"
+                  if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+                    echo "ℹ️  Tag $TAG is already on the remote — leaving it as is."
+                    exit 0
+                  fi
+                  git config user.name "github-actions[bot]"
+                  git config user.email "github-actions[bot]@users.noreply.github.com"
+                  git tag -a "$TAG" -m "Release $TAG" "$SHA"
+                  git push origin "$TAG"
+
+            # Before the GitHub release, which marks the release as done: a failure here
+            # leaves no release, so a retry gets back to this step. A version already on
+            # npm is not published again: npm never accepts a version twice.
+            - name: Publish to npm
+              env:
+                  NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+              run: |
+                  VERSION="${{ needs.verify.outputs.version }}"
+                  if [ -z "$NPM_TOKEN" ]; then
+                    echo "::error::The NPM_TOKEN secret is not set."
+                    exit 1
+                  fi
+                  if npm view "@orbinum/prover@$VERSION" version >/dev/null 2>&1; then
+                    echo "ℹ️  @orbinum/prover@$VERSION is already on npm — skipping."
+                    exit 0
+                  fi
+                  echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$RUNNER_TEMP/.npmrc"
+                  NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc"                     npm publish "release/orbinum-prover-$VERSION.tgz" --access public --provenance
+                  rm -f "$RUNNER_TEMP/.npmrc"
+
+            - name: Create the GitHub release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  TAG="${{ needs.verify.outputs.tag }}"
+                  gh release create "$TAG" release/* \
+                    -R "$GITHUB_REPOSITORY" \
+                    --verify-tag \
+                    --title "Release $TAG" \
+                    --notes-file release_notes.md

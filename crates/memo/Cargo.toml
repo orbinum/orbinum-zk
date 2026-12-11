@@ -1,0 +1,20 @@
+[package]
+name = "orbinum-zk-memo"
+description = "Orbinum post-quantum memos (D6): X-Wing handshakes, hash-ratchet channels with tags, and the 68-byte note plaintext."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+orbinum-keys = { path = "../keys" }
+orbinum-zk-primitives = { path = "../primitives" }
+chacha20poly1305 = { version = "0.10", default-features = false }
+sha3 = { version = "0.10", default-features = false }
+zeroize = { version = "1", default-features = false }
+p3-field.workspace = true
+
+[dev-dependencies]
+hex = "0.4"
+serde_json.workspace = true

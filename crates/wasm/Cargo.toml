@@ -1,0 +1,24 @@
+[package]
+name = "orbinum-zk-wasm"
+description = "wasm-bindgen surface of orbinum-zk, published as the npm package @orbinum/prover: keys, notes, and the unshield/transfer prover and verifier."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+orbinum-zk-primitives = { path = "../primitives" }
+orbinum-keys = { path = "../keys" }
+orbinum-zk-memo = { path = "../memo" }
+orbinum-zk-air = { path = "../air" }
+p3-field.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+hex = "0.4"
+wasm-bindgen = "=0.2.100"
+

@@ -1,0 +1,18 @@
+{
+  "name": "@orbinum/prover",
+  "version": "0.1.0",
+  "description": "Orbinum post-quantum prover: keys, notes, and unshield/transfer STARK proofs (Plonky3, KoalaBear), compiled from orbinum-zk.",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/orbinum/orbinum-zk.git", "directory": "crates/wasm" },
+  "homepage": "https://github.com/orbinum/orbinum-zk/blob/main/docs/integration/wasm-package.md",
+  "publishConfig": { "access": "public", "provenance": true },
+  "type": "module",
+  "main": "orbinum_prover.js",
+  "types": "orbinum_prover.d.ts",
+  "files": ["orbinum_prover.js", "orbinum_prover.d.ts", "orbinum_prover_bg.wasm", "orbinum_prover_bg.wasm.d.ts"],
+  "exports": {
+    ".": { "types": "./orbinum_prover.d.ts", "import": "./orbinum_prover.js", "default": "./orbinum_prover.js" },
+    "./orbinum_prover_bg.wasm": "./orbinum_prover_bg.wasm"
+  },
+  "sideEffects": false
+}
