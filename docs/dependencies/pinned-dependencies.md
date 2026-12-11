@@ -49,3 +49,6 @@ advisories matched, and neither affects this workspace:
 - RUSTSEC-2024-0436 (`paste`): it only reports that the crate is unmaintained. `paste` is a
   compile-time macro that `p3-field` pulls in. The [threat model](../security/threat-model.md) covers the
 build and the pinned dependencies (surface S7).
+
+`cargo deny` in CI no longer reports the second, so `deny.toml` ignores only the first,
+with its reason.
