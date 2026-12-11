@@ -291,7 +291,8 @@ jobs:
                     exit 1
                   fi
                   echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$RUNNER_TEMP/.npmrc"
+                  # `./`: without it npm reads `release/<file>` as a GitHub `owner/repo`.
                   NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" \
-                    npm publish "release/orbinum-prover-$VERSION.tgz" --access public --provenance
+                    npm publish "./release/orbinum-prover-$VERSION.tgz" --access public --provenance
                   rm -f "$RUNNER_TEMP/.npmrc"
                   echo "✅ Published $PACKAGE@$VERSION"
