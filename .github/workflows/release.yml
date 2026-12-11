@@ -280,13 +280,10 @@ jobs:
                   ls -lh
                   sha256sum -c "checksums-$TAG.txt"
 
-            # Trusted publishing (OIDC) needs npm 11.5.1 or later; the runner's Node ships
-            # an older one.
-            - name: Update npm
-              run: |
-                  npm install -g npm@11
-                  npm --version
-
+            # Trusted publishing (OIDC) needs npm 11.5.1 or later and the runner's Node ships
+            # an older one, so npm 11 runs through npx: a global install would write to
+            # /usr/local, which the runner user cannot.
+            #
             # Trusted publishing: npmjs.com trusts this repository's release.yml, so no
             # token is needed and the provenance is signed by this run. An `NPM_TOKEN`
             # secret, if set, is used instead; npm refuses a token without 2FA bypass
@@ -303,6 +300,6 @@ jobs:
                   fi
                   # `./`: without it npm reads `release/<file>` as a GitHub `owner/repo`.
                   NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" \
-                    npm publish "./release/orbinum-prover-$VERSION.tgz" --access public --provenance
+                    npx --yes npm@11 publish "./release/orbinum-prover-$VERSION.tgz" --access public --provenance
                   rm -f "$RUNNER_TEMP/.npmrc"
                   echo "✅ Published $PACKAGE@$VERSION"
