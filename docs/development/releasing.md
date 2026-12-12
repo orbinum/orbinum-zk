@@ -80,10 +80,11 @@ Things to know:
   version instead.
 - **Before the first release.** As long as the version has no release and no CHANGELOG
   section, every push to `main` turns the release workflow red, as a reminder.
-- **npm.** Publishing needs the `NPM_TOKEN` repository secret: a granular access token
-  with read and write on `@orbinum/prover`. It expires: renew it before it does. A
-  version already on npm is skipped, and npm never takes the same version twice, so a
-  release with a bad package is fixed with a new version.
+- **npm.** Publishing uses trusted publishing: on npmjs.com, `@orbinum/prover` trusts
+  the workflow `release.yml` of `orbinum/orbinum-zk`, so no token is stored and the
+  provenance is signed by the run. An `NPM_TOKEN` secret, if set, is used instead; npm
+  refuses a token that cannot bypass 2FA (`EOTP`). npm never takes the same version
+  twice, so a release with a bad package is fixed with a new version.
 
 ## Repository protection (`.github/rulesets/`)
 
@@ -94,9 +95,13 @@ needs `gh` signed in as a repository admin.
 | Ruleset | Applies to | Rules |
 |---|---|---|
 | `main` | the default branch | pull request required; `All Checks Passed` required and the branch up to date; review threads resolved; linear history (squash or rebase); no force push; no deletion; no bypass |
-| `release-tags` | `refs/tags/v*` | nobody creates, moves or deletes a release tag except the release workflow (the GitHub Actions app, id 15368) |
+| `release-tags` | `refs/tags/v*` | a release tag, once created, is never moved or deleted; no bypass |
 
 - The `main` ruleset requires 0 approvals, so a single maintainer can merge their own pull
   request once CI passes. Raise `required_approving_review_count` when the team grows.
+- `release-tags` does not restrict who creates a tag: GitHub refuses the GitHub Actions
+  app as a bypass actor in a repository ruleset, so a creation rule would also stop the
+  release workflow. A `v*` tag pushed by hand gets no release unless it points at the
+  commit the release workflow tests, and it can never be moved afterwards.
 - The rulesets only enforce anything once they are applied. After a change in the web UI,
   read them back with `gh api repos/<owner/repo>/rulesets` and update the JSON to match.

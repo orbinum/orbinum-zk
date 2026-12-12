@@ -9,7 +9,7 @@ name: Release
 #                   built and tested, their checksums and build-provenance attestations.
 #                   The tag is what the node and the other Rust consumers pin.
 #   3. npm          that same tarball, taken from the GitHub release, published as
-#                   `@orbinum/prover` with provenance. Needs the `NPM_TOKEN` secret.
+#                   `@orbinum/prover` with provenance, by trusted publishing (OIDC).
 #
 # A commit whose version is already on GitHub and on npm does nothing and stays green.
 # "Run workflow" on main finishes a release that failed: stages already done are skipped.
@@ -280,18 +280,26 @@ jobs:
                   ls -lh
                   sha256sum -c "checksums-$TAG.txt"
 
-            # npm never takes the same version twice: a bad package is fixed with a new version.
+            # Trusted publishing (OIDC) needs npm 11.5.1 or later and the runner's Node ships
+            # an older one, so npm 11 runs through npx: a global install would write to
+            # /usr/local, which the runner user cannot.
+            #
+            # Trusted publishing: npmjs.com trusts this repository's release.yml, so no
+            # token is needed and the provenance is signed by this run. An `NPM_TOKEN`
+            # secret, if set, is used instead; npm refuses a token without 2FA bypass
+            # (EOTP). npm never takes the same version twice: a bad package is fixed with
+            # a new version.
             - name: Publish to npm
               env:
                   NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
               run: |
                   VERSION="${{ needs.verify.outputs.version }}"
-                  if [ -z "$NPM_TOKEN" ]; then
-                    echo "::error::The NPM_TOKEN secret is not set."
-                    exit 1
+                  echo "registry=https://registry.npmjs.org/" > "$RUNNER_TEMP/.npmrc"
+                  if [ -n "$NPM_TOKEN" ]; then
+                    echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> "$RUNNER_TEMP/.npmrc"
                   fi
-                  echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$RUNNER_TEMP/.npmrc"
+                  # `./`: without it npm reads `release/<file>` as a GitHub `owner/repo`.
                   NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" \
-                    npm publish "release/orbinum-prover-$VERSION.tgz" --access public --provenance
+                    npx --yes npm@11 publish "./release/orbinum-prover-$VERSION.tgz" --access public --provenance
                   rm -f "$RUNNER_TEMP/.npmrc"
                   echo "✅ Published $PACKAGE@$VERSION"
