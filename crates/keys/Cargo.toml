@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 ml-kem = { version = "0.3.4", default-features = false, features = ["zeroize"] }
-x25519-dalek = { version = "2", default-features = false, features = ["static_secrets", "zeroize"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
 sha3 = { version = "0.10", default-features = false }
 zeroize = { version = "1", default-features = false }
 orbinum-zk-primitives = { path = "../primitives" }
