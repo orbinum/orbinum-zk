@@ -37,7 +37,7 @@ licences. The plan to upstream both changes and drop the patch is in
 | `shake` | 0.1 | SHAKE256: key derivation, X-Wing key expansion and the memo KDF |
 | `tiny-keccak` | 2, `sha3` | SHA3-384 and SHA3-256 for the STARK commitments and the transcript |
 | `chacha20poly1305` | 0.10 | the memo AEAD |
-| `bech32` | 0.11 | `orbpq1` addresses |
+| `bech32` | 0.12 | `orbpq1` addresses |
 | `zeroize` | 1, `derive` | clearing secret intermediates |
 | `wasm-bindgen` | `=0.2.100` | the npm package; `wasm-bindgen-cli` must match it exactly |
 
