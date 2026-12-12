@@ -32,11 +32,13 @@ licences. The plan to upstream both changes and drop the patch is in
 | Crate | Version | Use |
 |---|---|---|
 | `ml-kem` | 0.3.4, `zeroize` | ML-KEM-768 inside X-Wing |
-| `x25519-dalek` | 2, `static_secrets`, `zeroize` | X25519 inside X-Wing |
-| `sha3` | 0.10 | SHA3-256 and SHAKE256 (keys, memos, addresses); SHA3-384 and SHA3-256 for STARK commitments and the transcript |
+| `x25519-dalek` | 3, `static_secrets`, `zeroize` | X25519 inside X-Wing |
+| `sha3` | 0.12 | SHA3-256: the X-Wing combiner and `orbpq1` addresses |
+| `shake` | 0.1 | SHAKE256: key derivation, X-Wing key expansion and the memo KDF |
+| `tiny-keccak` | 2, `sha3` | SHA3-384 and SHA3-256 for the STARK commitments and the transcript |
 | `chacha20poly1305` | 0.10 | the memo AEAD |
-| `bech32` | 0.11 | `orbpq1` addresses |
-| `zeroize` | 1 | clearing secret intermediates |
+| `bech32` | 0.12 | `orbpq1` addresses |
+| `zeroize` | 1, `derive` | clearing secret intermediates |
 | `wasm-bindgen` | `=0.2.100` | the npm package; `wasm-bindgen-cli` must match it exactly |
 
 `Cargo.lock` is kept in the repository, so the versions that are not pinned exactly are
@@ -50,5 +52,5 @@ advisories matched, and neither affects this workspace:
   compile-time macro that `p3-field` pulls in. The [threat model](../security/threat-model.md) covers the
 build and the pinned dependencies (surface S7).
 
-`cargo deny` in CI no longer reports the second, so `deny.toml` ignores only the first,
-with its reason.
+Neither applies any more: `x25519-dalek` 3 builds on `curve25519-dalek` 5, and `cargo deny`
+no longer reports `paste`. `deny.toml` ignores no advisory.

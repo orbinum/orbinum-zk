@@ -7,8 +7,7 @@
 
 use ml_kem::array::Array;
 use ml_kem::MlKem768;
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroize;
 

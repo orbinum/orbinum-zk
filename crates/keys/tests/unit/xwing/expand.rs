@@ -8,8 +8,7 @@
 use ml_kem::array::Array;
 use ml_kem::{KeyExport, MlKem768};
 use orbinum_keys::xwing::{SecretKey, PUBLIC_KEY_BYTES};
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 const PK_M: usize = 1184;

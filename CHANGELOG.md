@@ -10,6 +10,14 @@ format changes what the node accepts. Such changes are marked **breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- `orbinum-keys`: `x25519-dalek` 3, on `curve25519-dalek` 5, which `cargo deny` does not
+  match to RUSTSEC-2026-0620; and `sha3` 0.12, with SHAKE256 from the `shake` crate. Keys,
+  X-Wing ciphertexts and addresses are unchanged: the vectors pass as they are.
+- `orbinum-zk-memo`: SHAKE256 from the `shake` crate. Memos are unchanged.
+- The dependency tree has one `sha3`, `digest` and `rand_core` each.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

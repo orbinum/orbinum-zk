@@ -3,8 +3,7 @@
 //! from running into the parts, and a shorter output the prefix of a longer one.
 
 use orbinum_zk_memo::kdf::{kdf, labels};
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 
 fn shake<const N: usize>(input: &[u8]) -> [u8; N] {
     let mut xof = Shake256::default();
