@@ -284,22 +284,13 @@ jobs:
             # an older one, so npm 11 runs through npx: a global install would write to
             # /usr/local, which the runner user cannot.
             #
-            # Trusted publishing: npmjs.com trusts this repository's release.yml, so no
-            # token is needed and the provenance is signed by this run. An `NPM_TOKEN`
-            # secret, if set, is used instead; npm refuses a token without 2FA bypass
-            # (EOTP). npm never takes the same version twice: a bad package is fixed with
+            # Trusted publishing: npmjs.com trusts this repository's release.yml (with
+            # `npm publish` allowed), so no token is stored and the provenance is signed by
+            # this run. npm never takes the same version twice: a bad package is fixed with
             # a new version.
             - name: Publish to npm
-              env:
-                  NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
               run: |
                   VERSION="${{ needs.verify.outputs.version }}"
-                  echo "registry=https://registry.npmjs.org/" > "$RUNNER_TEMP/.npmrc"
-                  if [ -n "$NPM_TOKEN" ]; then
-                    echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> "$RUNNER_TEMP/.npmrc"
-                  fi
                   # `./`: without it npm reads `release/<file>` as a GitHub `owner/repo`.
-                  NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" \
-                    npx --yes npm@11 publish "./release/orbinum-prover-$VERSION.tgz" --access public --provenance
-                  rm -f "$RUNNER_TEMP/.npmrc"
+                  npx --yes npm@11 publish "./release/orbinum-prover-$VERSION.tgz" --access public --provenance
                   echo "✅ Published $PACKAGE@$VERSION"

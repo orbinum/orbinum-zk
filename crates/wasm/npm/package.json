@@ -1,6 +1,6 @@
 {
   "name": "@orbinum/prover",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Orbinum post-quantum prover: keys, notes, and unshield/transfer STARK proofs (Plonky3, KoalaBear), compiled from orbinum-zk.",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/orbinum/orbinum-zk.git", "directory": "crates/wasm" },

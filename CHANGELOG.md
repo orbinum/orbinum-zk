@@ -10,6 +10,8 @@ format changes what the node accepts. Such changes are marked **breaking**.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
 ### Changed
 
 - `orbinum-keys`: `x25519-dalek` 3, on `curve25519-dalek` 5, which `cargo deny` does not
@@ -17,6 +19,13 @@ format changes what the node accepts. Such changes are marked **breaking**.
   X-Wing ciphertexts and addresses are unchanged: the vectors pass as they are.
 - `orbinum-zk-memo`: SHAKE256 from the `shake` crate. Memos are unchanged.
 - The dependency tree has one `sha3`, `digest` and `rand_core` each.
+- `orbinum-keys`: `bech32` 0.12 and `ml-kem` 0.3.6. Addresses and X-Wing are unchanged.
+- `serde` 1.0.230, replacing the yanked 1.0.229.
+- The library crates are `publish = false`: they are consumed by git tag, never from
+  crates.io.
+- Releases run in stages after CI: the version is verified, then the tag and the GitHub
+  release are created, then the same tarball goes to npm by trusted publishing, with
+  provenance and no stored token.
 
 ## [0.1.0] - 2026-12-11
 
@@ -33,5 +42,6 @@ format changes what the node accepts. Such changes are marked **breaking**.
 - `orbinum-zk-wasm`: the `@orbinum/prover` package, published to npm with provenance.
 - Test vectors in `vectors/`, the documentation in `docs/`, CI and the release workflow.
 
-[Unreleased]: https://github.com/orbinum/orbinum-zk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/orbinum/orbinum-zk/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/orbinum/orbinum-zk/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/orbinum/orbinum-zk/releases/tag/v0.1.0
