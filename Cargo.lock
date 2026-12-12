@@ -407,7 +407,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "orbinum-keys"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bech32",
  "hex",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "orbinum-zk-air"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "orbinum-zk-primitives",
  "p3-air",
@@ -454,11 +454,11 @@ dependencies = [
 
 [[package]]
 name = "orbinum-zk-arch"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "orbinum-zk-memo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chacha20poly1305",
  "hex",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "orbinum-zk-primitives"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "p3-field",
  "p3-koala-bear",
@@ -485,7 +485,7 @@ dependencies = [
 
 [[package]]
 name = "orbinum-zk-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hex",
  "orbinum-keys",
