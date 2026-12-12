@@ -32,8 +32,7 @@
 
 use orbinum_zk_primitives::{call, Digest, Hasher, DIGEST_ELEMS, F};
 use p3_field::PrimeCharacteristicRing;
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use super::labels;

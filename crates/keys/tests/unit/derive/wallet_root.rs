@@ -13,8 +13,7 @@ use orbinum_keys::derive::{labels, WalletRoot};
 use orbinum_keys::xwing::{SecretKey, ENCAPSULATION_SEED_BYTES};
 use orbinum_zk_primitives::{call, Digest, Hasher, F};
 use p3_field::PrimeCharacteristicRing;
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 
 use crate::support::bundle;
 

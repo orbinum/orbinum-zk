@@ -1,8 +1,7 @@
 //! `kdf`: `N` bytes of `SHAKE256(len(label) ‖ label ‖ parts…)`. The file is `shake`
 //! because a `kdf` inside `kdf` is clippy's `module_inception`.
 
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::Shake256;
+use shake::{ExtendableOutput, Shake256, Update, XofReader};
 
 pub fn kdf<const N: usize>(label: &[u8], parts: &[&[u8]]) -> [u8; N] {
     let mut xof = Shake256::default();
